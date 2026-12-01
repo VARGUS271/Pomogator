@@ -3,6 +3,7 @@
 
 import math
 import random
+import re
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -290,22 +291,58 @@ def warn_long_workout(minutes: int) -> tuple:
         print("Введите 1, 2 или 3.")
 
 
+def parse_time(raw: str) -> int:
+    """Переводит ввод времени в минуты.
+
+    Понимает: 45, 45 мин, 2 часа, 2,5 часа, 2.5 ч, 1ч30м, 1 час 30 минут.
+    Возвращает минуты или None, если не распознано.
+    """
+    s = raw.strip().lower().replace(",", ".")
+    if not s:
+        return None
+    # Просто число (минуты)
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return int(round(float(s)))
+    hours = 0.0
+    mins = 0.0
+    # Часы: "2 часа", "2.5 ч", "2ч", "2h"
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:ч(?:ас(?:а|ов)?)?|hour|h\b)", s)
+    if m:
+        hours = float(m.group(1))
+        s = s.replace(m.group(0), " ", 1)
+    # Минуты: "30 мин", "30 минут", "30м", "30m"
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:мин(?:ут(?:ы|у)?)?|min|m\b|м\b)", s)
+    if m:
+        mins = float(m.group(1))
+        s = s.replace(m.group(0), " ", 1)
+    # Если не осталось ни часов, ни минут и число не распознано — ошибка
+    if hours == 0.0 and mins == 0.0:
+        m = re.search(r"\d+(?:\.\d+)?", s)
+        if m:
+            # непонятная единица, но есть число — считаем минутами
+            mins = float(m.group(0))
+        else:
+            return None
+    return int(round(hours * 60 + mins))
+
+
 def ask_time() -> tuple:
     while True:
-        raw = input("Сколько у тебя свободного времени (в минутах)? ").strip()
-        try:
-            minutes = int(raw)
-            if minutes < 5:
-                print("Слишком мало! Минимум 5 минут.")
-                continue
-            if minutes > 300:
-                print("Слишком много! Максимум 300 минут.")
-                continue
-            if minutes > LONG_LIMIT:
-                return warn_long_workout(minutes)
-            return minutes, 1
-        except ValueError:
-            print("Введите число, например 30.")
+        raw = input("Сколько у тебя свободного времени "
+                    "(например: 45, 45 мин, 2 часа, 2,5 ч)? ").strip()
+        minutes = parse_time(raw)
+        if minutes is None:
+            print("Не понял время. Напиши так: 45, 45 мин, 2 часа, 2,5 ч, 1,5 часа.")
+            continue
+        if minutes < 5:
+            print("Слишком мало! Минимум 5 минут.")
+            continue
+        if minutes > 300:
+            print("Слишком много! Максимум 300 минут (5 часов).")
+            continue
+        if minutes > LONG_LIMIT:
+            return warn_long_workout(minutes)
+        return minutes, 1
 
 
 def ask_equipment() -> set:
